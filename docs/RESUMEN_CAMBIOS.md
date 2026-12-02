@@ -4,6 +4,29 @@ A continuación se resumen las grandes etapas de desarrollo implementadas en Cot
 
 ---
 
+## 📥 Carga Masiva de Productos, Servicios y Materiales
+*(Implementado el 1 de Diciembre de 2026)*
+
+> [!TIP]
+> **Excel de ida y vuelta**
+> - Nueva opción **Carga masiva** en el panel (barra lateral y botón en los listados de productos, servicios y materiales).
+> - **Descargar plantilla** para dar de alta artículos nuevos, o **Exportar catálogo** para corregir precios, márgenes o nombres y volver a subir el mismo archivo.
+> - Listas desplegables en Tipo, Categoría, Unidad y Activo, con solo las categorías y unidades activas.
+
+> [!IMPORTANT]
+> **Previsualizar antes de guardar, y todo o nada**
+> - Al subir el archivo se muestra qué pasará con cada fila: crear, actualizar (con el antes y el después de cada campo), sin cambios o error.
+> - Si una sola fila tiene error no se guarda nada; al confirmar, todo se aplica de una vez o nada.
+> - El código decide si la fila crea o actualiza. Una celda vacía no cambia el dato existente.
+
+> [!NOTE]
+> **Lo que la carga no toca**
+> - La receta (materiales, mano de obra e indirectos), las imágenes y los artículos que no vienen en el archivo.
+> - No revive artículos eliminados ni cambia el tipo de un artículo existente.
+> - Avisa, sin bloquear, cuando un producto queda sin costo (no saldrá en el catálogo público) o cuando el costo manual reemplazará una receta ya cargada.
+
+---
+
 ## 🧩 Todos los Subcomponentes son Opcionales (SUBC)
 *(Implementado el 21 de Septiembre de 2026)*
 
