@@ -1,0 +1,357 @@
+import { describe, it, expect } from "vitest";
+import {
+  planProductImport,
+  parseImportNumber,
+  parseImportBoolean,
+  normalizeLookupText,
+  type CatalogSnapshot,
+  type RawImportRow,
+} from "../product-import";
+
+function makeCatalog(): CatalogSnapshot {
+  return {
+    categories: [
+      { id: "cat-1", name: "Publicidad Impresa", is_active: true, deleted_at: null },
+      { id: "cat-2", name: "Señaléticas y Letreros", is_active: true, deleted_at: null },
+      { id: "cat-inact", name: "Categoría Antigua", is_active: false, deleted_at: null },
+      { id: "cat-del", name: "Categoría Borrada", is_active: true, deleted_at: "2026-01-01T00:00:00Z" },
+    ],
+    units: [
+      { code: "m²", label: "Metro cuadrado (m²)", is_active: true },
+      { code: "unidad", label: "Unidad", is_active: true },
+      { code: "hora-técnico / visita", label: "hora-técnico / visita", is_active: true },
+      { code: "ml", label: "Metro lineal (ml)", is_active: false },
+    ],
+    products: [
+      {
+        id: "p-1",
+        code: "PROD-001",
+        name: "Banner Roll Screen",
+        type: "Producto",
+        category_id: "cat-1",
+        unit: "unidad",
+        description: "Estructura aluminio",
+        manual_unit_cost: 80,
+        default_margin: 35,
+        is_active: true,
+        deleted_at: null,
+        hasRecipe: false,
+      },
+      {
+        id: "p-2",
+        code: "SRV-001",
+        name: "Instalación Vinil",
+        type: "Servicio",
+        category_id: "cat-2",
+        unit: "m²",
+        description: null,
+        manual_unit_cost: null,
+        default_margin: 40,
+        is_active: true,
+        deleted_at: null,
+        hasRecipe: true,
+      },
+      {
+        id: "p-3",
+        code: "MAT-001",
+        name: "Lona 13oz",
+        type: "Material",
+        category_id: null,
+        unit: "m²",
+        description: "Rollo lona",
+        manual_unit_cost: 15,
+        default_margin: 30,
+        is_active: true,
+        deleted_at: null,
+        hasRecipe: false,
+      },
+      {
+        id: "p-del",
+        code: "DEL-999",
+        name: "Artículo Eliminado",
+        type: "Producto",
+        category_id: "cat-1",
+        unit: "unidad",
+        description: null,
+        manual_unit_cost: 10,
+        default_margin: 30,
+        is_active: false,
+        deleted_at: "2026-05-01T00:00:00Z",
+        hasRecipe: false,
+      },
+      {
+        id: "p-legacy-inact",
+        code: "LEG-001",
+        name: "Producto Unidad Inactiva",
+        type: "Producto",
+        category_id: "cat-inact",
+        unit: "ml",
+        description: null,
+        manual_unit_cost: 25,
+        default_margin: 30,
+        is_active: true,
+        deleted_at: null,
+        hasRecipe: false,
+      },
+    ],
+  };
+}
+
+describe("product-import: parseImportNumber", () => {
+  it("acepta números y texto con S/, espacios y coma decimal", () => {
+    expect(parseImportNumber(12.5, "Costo")).toEqual({ kind: "value", value: 12.5 });
+    expect(parseImportNumber("12,50", "Costo")).toEqual({ kind: "value", value: 12.5 });
+    expect(parseImportNumber("S/ 12,50", "Costo")).toEqual({ kind: "value", value: 12.5 });
+    expect(parseImportNumber("s/100.456", "Costo")).toEqual({ kind: "value", value: 100.46 });
+    expect(parseImportNumber("  ", "Costo")).toEqual({ kind: "empty" });
+  });
+
+  it("rechaza texto ambiguo con punto y coma a la vez y números negativos", () => {
+    const amb = parseImportNumber("1.234,50", "Costo");
+    expect(amb.kind).toBe("error");
+    if (amb.kind === "error") {
+      expect(amb.message).toContain("punto y coma");
+    }
+
+    const neg = parseImportNumber("-10,5", "Costo");
+    expect(neg.kind).toBe("error");
+    if (neg.kind === "error") {
+      expect(neg.message).toContain("negativo");
+    }
+  });
+});
+
+describe("product-import: parseImportBoolean y normalizeLookupText", () => {
+  it("normaliza tildes y mayúsculas en categorías", () => {
+    expect(normalizeLookupText("  Señaléticas   y Letreros ")).toBe("senaleticas y letreros");
+  });
+
+  it("interpreta Sí / No correctamente", () => {
+    expect(parseImportBoolean("Sí")).toEqual({ kind: "value", value: true });
+    expect(parseImportBoolean("si")).toEqual({ kind: "value", value: true });
+    expect(parseImportBoolean("No")).toEqual({ kind: "value", value: false });
+    expect(parseImportBoolean("")).toEqual({ kind: "empty" });
+    expect(parseImportBoolean("tal vez").kind).toBe("error");
+  });
+});
+
+describe("product-import: planProductImport", () => {
+  it("crea Producto, Servicio y Material con defaults y normaliza código a mayúsculas", () => {
+    const rows: RawImportRow[] = [
+      {
+        rowNumber: 2,
+        code: " prod-new ",
+        name: "Volantes A5",
+        type: "Producto",
+        category: "senaleticas y letreros", // sin tildes ni mayúsculas
+        unit: "unidad",
+        manual_unit_cost: "", // vacío -> aviso no bloqueante
+      },
+      {
+        rowNumber: 3,
+        code: "srv-new",
+        name: "Instalación nocturna",
+        type: "Servicio",
+        unit: "hora-técnico / visita",
+        manual_unit_cost: "S/ 45,50",
+        default_margin: "50",
+        is_active: "No",
+      },
+      {
+        rowNumber: 4,
+        code: "mat-new",
+        name: "Acrílico 3mm",
+        type: "Material",
+        unit: "m²",
+        manual_unit_cost: "120,00",
+      },
+    ];
+
+    const plan = planProductImport(rows, makeCatalog());
+
+    expect(plan.summary.errors).toBe(0);
+    expect(plan.summary.toCreate).toBe(3);
+    expect(plan.summary.canApply).toBe(true);
+    expect(plan.rows[0].code).toBe("PROD-NEW");
+    expect(plan.rows[0].payload?.category_id).toBe("cat-2");
+    expect(plan.rows[0].payload?.default_margin).toBe(30);
+    expect(plan.rows[0].payload?.is_active).toBe(true);
+    expect(plan.rows[0].warnings).toHaveLength(1); // sin costo ni receta
+    expect(plan.rows[1].payload?.manual_unit_cost).toBe(45.5);
+    expect(plan.rows[1].payload?.is_active).toBe(false);
+    expect(plan.rows[2].payload?.manual_unit_cost).toBe(120);
+  });
+
+  it("exige costo manual mayor a 0 para un Material nuevo", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "MAT-ZERO", name: "Tinta", type: "Material", unit: "unidad", manual_unit_cost: 0 }],
+      makeCatalog()
+    );
+    expect(plan.summary.errors).toBe(1);
+    expect(plan.summary.canApply).toBe(false);
+    expect(plan.rows[0].errors[0]).toContain("Material nuevo requiere un costo manual mayor a 0");
+  });
+
+  it("con celda vacía al actualizar solo modifica las columnas presentes (ej. solo Código y Margen)", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "prod-001", default_margin: "42,5" }],
+      makeCatalog()
+    );
+
+    expect(plan.summary.errors).toBe(0);
+    expect(plan.summary.toUpdate).toBe(1);
+    expect(plan.summary.canApply).toBe(true);
+
+    const row = plan.rows[0];
+    expect(row.action).toBe("update");
+    expect(row.changes).toEqual([
+      { field: "default_margin", label: "Margen (%)", before: "35%", after: "42.5%" },
+    ]);
+    expect(row.payload).toEqual({ code: "PROD-001", default_margin: 42.5 });
+  });
+
+  it("marca sin cambios cuando el archivo coincide exactamente con el catálogo exportado", () => {
+    const plan = planProductImport(
+      [
+        {
+          rowNumber: 2,
+          code: "PROD-001",
+          name: "Banner Roll Screen",
+          type: "Producto",
+          category: "Publicidad Impresa",
+          unit: "unidad",
+          description: "Estructura aluminio",
+          manual_unit_cost: 80,
+          default_margin: 35,
+          is_active: "Sí",
+        },
+      ],
+      makeCatalog()
+    );
+
+    expect(plan.summary.unchanged).toBe(1);
+    expect(plan.summary.toUpdate).toBe(0);
+    expect(plan.summary.errors).toBe(0);
+    expect(plan.rows[0].action).toBe("unchanged");
+    expect(plan.summary.canApply).toBe(false);
+  });
+
+  it("rechaza cambio de tipo en un artículo existente", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "MAT-001", type: "Producto" }],
+      makeCatalog()
+    );
+    expect(plan.summary.errors).toBe(1);
+    expect(plan.rows[0].action).toBe("error");
+    expect(plan.rows[0].errors[0]).toContain("No se puede cambiar el tipo");
+  });
+
+  it("rechaza categoría ambigua cuando dos categorías coinciden tras normalizar y lista cuáles son", () => {
+    const catalog = makeCatalog();
+    catalog.categories.push({ id: "cat-dup", name: "Publicidad  Imprésa", is_active: true, deleted_at: null });
+
+    const plan = planProductImport(
+      [
+        {
+          rowNumber: 2,
+          code: "NEW-AMB",
+          name: "Afiches",
+          type: "Producto",
+          category: "publicidad impresa",
+          unit: "unidad",
+          manual_unit_cost: 10,
+        },
+      ],
+      catalog
+    );
+
+    expect(plan.summary.errors).toBe(1);
+    expect(plan.rows[0].errors[0]).toContain("ambigua");
+    expect(plan.rows[0].errors[0]).toContain("Publicidad Impresa");
+    expect(plan.rows[0].errors[0]).toContain("Publicidad  Imprésa");
+  });
+
+  it("rechaza unidad o categoría inactiva al crear o cambiar, pero permite conservarla si ya la tenía (§7.16)", () => {
+    const catalog = makeCatalog();
+    const plan = planProductImport(
+      [
+        {
+          rowNumber: 2,
+          code: "NEW-INACT-U",
+          name: "Nuevo",
+          type: "Producto",
+          unit: "ml",
+          manual_unit_cost: 10,
+        },
+        {
+          rowNumber: 3,
+          code: "PROD-001",
+          unit: "ml", // cambia de unidad -> ml está inactiva -> error
+        },
+        {
+          rowNumber: 4,
+          code: "LEG-001",
+          name: "Producto Unidad Inactiva Editado",
+          category: "Categoría Antigua", // misma categoría inactiva
+          unit: "ml", // misma unidad inactiva
+        },
+      ],
+      catalog
+    );
+
+    expect(plan.rows[0].action).toBe("error");
+    expect(plan.rows[0].errors[0]).toContain("inactiva");
+    expect(plan.rows[1].action).toBe("error");
+    expect(plan.rows[1].errors[0]).toContain("inactiva");
+    expect(plan.rows[2].action).toBe("update");
+    expect(plan.rows[2].changes).toHaveLength(1);
+  });
+
+  it("marca error en ambas filas cuando un código se repite en el mismo archivo", () => {
+    const plan = planProductImport(
+      [
+        { rowNumber: 2, code: "DUP-1", name: "Uno", type: "Producto", unit: "unidad", manual_unit_cost: 5 },
+        { rowNumber: 3, code: " dup-1 ", name: "Dos", type: "Producto", unit: "unidad", manual_unit_cost: 8 },
+      ],
+      makeCatalog()
+    );
+
+    expect(plan.summary.errors).toBe(2);
+    expect(plan.rows[0].action).toBe("error");
+    expect(plan.rows[1].action).toBe("error");
+    expect(plan.rows[0].errors[0]).toContain("repetido");
+    expect(plan.rows[1].errors[0]).toContain("repetido");
+  });
+
+  it("rechaza código perteneciente a un artículo eliminado sin resucitarlo", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "DEL-999", name: "Revivir" }],
+      makeCatalog()
+    );
+
+    expect(plan.summary.errors).toBe(1);
+    expect(plan.rows[0].action).toBe("error");
+    expect(plan.rows[0].errors[0]).toContain("pertenece a un artículo eliminado");
+  });
+
+  it("avisa sin bloquear cuando se asigna costo manual a un artículo que ya tiene receta", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "SRV-001", manual_unit_cost: "150,00" }],
+      makeCatalog()
+    );
+
+    expect(plan.summary.errors).toBe(0);
+    expect(plan.summary.toUpdate).toBe(1);
+    expect(plan.rows[0].warnings).toHaveLength(1);
+    expect(plan.rows[0].warnings[0]).toContain("reemplaza materiales e indirectos");
+  });
+
+  it("rechaza códigos mayores a 20 caracteres", () => {
+    const plan = planProductImport(
+      [{ rowNumber: 2, code: "CODIGO-DEMASIADO-LARGO-21", name: "X", type: "Producto", unit: "unidad" }],
+      makeCatalog()
+    );
+    expect(plan.summary.errors).toBe(1);
+    expect(plan.rows[0].errors[0]).toContain("20 caracteres");
+  });
+});
