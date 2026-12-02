@@ -1609,3 +1609,21 @@ td.primary {
     padding: 0.85rem 1rem 1rem;
   }
 }
+
+/* ── Carga masiva de catálogo (/dashboard/carga-masiva) ── */
+.bulk-import { display: flex; flex-direction: column; gap: var(--space-lg); }
+.bulk-import-step { display: flex; flex-direction: column; gap: var(--space-md); }
+.bulk-import-step:hover { transform: none; }
+.bulk-import-help { color: var(--text-secondary); font-size: 0.9rem; margin: 0; max-width: 760px; }
+.bulk-import-file { font-size: 0.9rem; max-width: 100%; }
+.bulk-import-fatal { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
+.bulk-import-ok { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--success); font-size: 0.9rem; }
+.bulk-import-summary { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.bulk-import-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.bulk-import-filters { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.bulk-import-empty { text-align: center; color: var(--text-muted); padding: var(--space-lg); }
+.bulk-import-detail { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.bulk-import-detail li { display: flex; align-items: flex-start; gap: 0.3rem; }
+.bulk-import-detail li svg { flex-shrink: 0; margin-top: 0.15rem; }
+.bulk-import-detail .is-error { color: var(--error); }
+.bulk-import-detail .is-warning { color: var(--warning); }

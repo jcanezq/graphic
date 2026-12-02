@@ -13,6 +13,7 @@ import {
   Briefcase,
   Tags,
   Ruler,
+  FileSpreadsheet,
 } from "lucide-react";
 
 const navItems = [
@@ -40,6 +41,11 @@ const navItems = [
     label: "Servicios",
     href: "/dashboard/servicios",
     icon: Briefcase,
+  },
+  {
+    label: "Carga masiva",
+    href: "/dashboard/carga-masiva",
+    icon: FileSpreadsheet,
   },
   {
     label: "Categorías",
