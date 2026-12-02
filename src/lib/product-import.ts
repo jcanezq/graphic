@@ -363,8 +363,14 @@ export function planProductImport(
       let nextCategoryId = existing.category_id;
       if (rawCategory) {
         const matches = categoriesByNormName.get(normalizeLookupText(rawCategory)) ?? [];
+        // Si una de las coincidencias es la categoría que ya tiene el artículo, el nombre
+        // no pide ningún cambio: no es ambiguo (la exportación de ida y vuelta debe pasar
+        // aunque dos categorías compartan nombre, porque categories.name no es único).
+        const keepsCurrent = matches.some((m) => m.id === existing.category_id);
         if (matches.length === 0) {
           errors.push(`Categoría "${rawCategory}" no encontrada`);
+        } else if (keepsCurrent) {
+          // sin cambio de categoría
         } else if (matches.length > 1) {
           const namesList = matches
             .map((m) => `"${m.name}"${m.is_active ? "" : " (inactiva)"}`)

@@ -7,6 +7,7 @@ import {
   type CatalogSnapshot,
   type RawImportRow,
 } from "../product-import";
+import { buildCatalogExcelBuffer, parseProductExcelBuffer } from "../product-excel";
 
 function makeCatalog(): CatalogSnapshot {
   return {
@@ -271,6 +272,27 @@ describe("product-import: planProductImport", () => {
     expect(plan.rows[0].errors[0]).toContain("Publicidad  Imprésa");
   });
 
+  it("no marca ambigua la categoría que el artículo ya tiene, aunque otra comparta su nombre", () => {
+    const catalog = makeCatalog();
+    catalog.categories.push({ id: "cat-dup", name: "Publicidad  Imprésa", is_active: true, deleted_at: null });
+
+    // PROD-001 ya está en cat-1 ("Publicidad Impresa"): reimportar su nombre no pide cambio
+    const keep = planProductImport(
+      [{ rowNumber: 2, code: "PROD-001", category: "Publicidad Impresa" }],
+      catalog
+    );
+    expect(keep.summary.errors).toBe(0);
+    expect(keep.rows[0].action).toBe("unchanged");
+
+    // SRV-001 está en cat-2: moverlo a un nombre duplicado sí es ambiguo
+    const move = planProductImport(
+      [{ rowNumber: 2, code: "SRV-001", category: "Publicidad Impresa" }],
+      catalog
+    );
+    expect(move.summary.errors).toBe(1);
+    expect(move.rows[0].errors[0]).toContain("ambigua");
+  });
+
   it("rechaza unidad o categoría inactiva al crear o cambiar, pero permite conservarla si ya la tenía (§7.16)", () => {
     const catalog = makeCatalog();
     const plan = planProductImport(
@@ -353,5 +375,26 @@ describe("product-import: planProductImport", () => {
     );
     expect(plan.summary.errors).toBe(1);
     expect(plan.rows[0].errors[0]).toContain("20 caracteres");
+  });
+
+  it("exportación de ida y vuelta con ExcelJS produce sin cambios en todas las filas", async () => {
+    const catalog = makeCatalog();
+    const exportProducts = catalog.products.filter((p) => p.deleted_at === null);
+
+    const buffer = await buildCatalogExcelBuffer({
+      categories: catalog.categories,
+      units: catalog.units,
+      products: exportProducts,
+    });
+
+    const parsedRows = await parseProductExcelBuffer(buffer);
+    expect(parsedRows).toHaveLength(exportProducts.length);
+
+    const plan = planProductImport(parsedRows, catalog);
+    expect(plan.summary.errors).toBe(0);
+    expect(plan.summary.toCreate).toBe(0);
+    expect(plan.summary.toUpdate).toBe(0);
+    expect(plan.summary.unchanged).toBe(exportProducts.length);
+    expect(plan.rows.every((r) => r.action === "unchanged")).toBe(true);
   });
 });
