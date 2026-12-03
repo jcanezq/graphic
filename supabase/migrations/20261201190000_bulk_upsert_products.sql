@@ -8,9 +8,11 @@
 -- - No resucita artículos con deleted_at no nulo
 -- - No permite cambiar type al actualizar
 -- - Exige categoría/unidad activa cuando se crea o cambia de valor
+-- - p_type: tipo del mantenedor desde el que se carga; solo crea y actualiza
+--   artículos de ese tipo (decisión de Jesús, 2026-12-03)
 -- ============================================================
 
-CREATE OR REPLACE FUNCTION public.bulk_upsert_products(p_rows JSONB)
+CREATE OR REPLACE FUNCTION public.bulk_upsert_products(p_rows JSONB, p_type TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY INVOKER
@@ -39,6 +41,12 @@ BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'No autorizado: solo administradores pueden ejecutar la carga masiva'
       USING ERRCODE = '42501';
+  END IF;
+
+  IF p_type IS NULL OR p_type NOT IN ('Producto', 'Servicio', 'Material') THEN
+    RAISE EXCEPTION 'p_type debe ser Producto, Servicio o Material (recibido: %)',
+      COALESCE(p_type, 'null')
+      USING ERRCODE = '22023';
   END IF;
 
   IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' THEN
@@ -98,6 +106,13 @@ BEGIN
       -- Regla: un código borrado no se resucita
       IF v_existing.deleted_at IS NOT NULL THEN
         RAISE EXCEPTION 'Fila %: el código % pertenece a un artículo eliminado', v_row.ord, v_code
+          USING ERRCODE = '22023';
+      END IF;
+
+      -- Regla: cada mantenedor solo actualiza artículos de su propio tipo
+      IF v_existing.type <> p_type THEN
+        RAISE EXCEPTION 'Fila %: el código % es un %; no se puede cargar como %',
+          v_row.ord, v_code, v_existing.type, p_type
           USING ERRCODE = '22023';
       END IF;
 
@@ -225,9 +240,11 @@ BEGIN
           USING ERRCODE = '22023';
       END IF;
 
-      v_type := NULLIF(TRIM(COALESCE(v_elem->>'type', '')), '');
-      IF v_type IS NULL OR v_type NOT IN ('Producto', 'Servicio', 'Material') THEN
-        RAISE EXCEPTION 'Fila %: tipo inválido "%" para %', v_row.ord, COALESCE(v_type, ''), v_code
+      -- Tipo vacío = el del mantenedor; cualquier otro se rechaza
+      v_type := COALESCE(NULLIF(TRIM(COALESCE(v_elem->>'type', '')), ''), p_type);
+      IF v_type <> p_type THEN
+        RAISE EXCEPTION 'Fila %: tipo "%" no permitido para %; este mantenedor solo carga %',
+          v_row.ord, v_type, v_code, p_type
           USING ERRCODE = '22023';
       END IF;
 
@@ -317,6 +334,6 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL     ON FUNCTION public.bulk_upsert_products(JSONB) FROM PUBLIC;
-REVOKE ALL     ON FUNCTION public.bulk_upsert_products(JSONB) FROM anon;
-GRANT  EXECUTE ON FUNCTION public.bulk_upsert_products(JSONB) TO authenticated;
+REVOKE ALL     ON FUNCTION public.bulk_upsert_products(JSONB, TEXT) FROM PUBLIC;
+REVOKE ALL     ON FUNCTION public.bulk_upsert_products(JSONB, TEXT) FROM anon;
+GRANT  EXECUTE ON FUNCTION public.bulk_upsert_products(JSONB, TEXT) TO authenticated;

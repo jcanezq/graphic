@@ -240,7 +240,7 @@ export default function CatalogListPage({ type, queryKey, basePath, labels }: Ca
           <p className="subtitle">{totalItems} {labels.plural.toLowerCase()} registrados</p>
         </div>
         <div className="page-header-actions">
-          <Link href="/dashboard/carga-masiva" className="btn btn-secondary">
+          <Link href={`/dashboard/carga-masiva?tipo=${type}`} className="btn btn-secondary">
             <FileSpreadsheet size={18} />
             Carga masiva
           </Link>

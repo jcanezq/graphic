@@ -24,6 +24,10 @@ Las reglas de §2 y §3 también las aprobó Jesús el 2026-12-01: todo o nada, 
 cambia nada, un código borrado no se resucita, el tipo no cambia, exportación de ida y vuelta,
 sin borrado masivo y categoría por nombre.
 
+**Actualización 2026-12-03 (Jesús):** la carga ya no tiene entrada en la barra lateral y **cada
+mantenedor carga solo su propio tipo** (Productos, Servicios o Materiales). Implementado con
+`?tipo=` en la página, el parámetro `tipo` en la ruta y `p_type` en el RPC; ver ARQUITECTURA §7.20.
+
 ## Estado actual (verificado el 2026-12-01)
 
 - **No existe** ni importación ni exportación de catálogo. `src/lib/excel-export.ts` exporta

@@ -712,6 +712,10 @@ Se garantiza en dos niveles:
 `/dashboard/carga-masiva` crea y actualiza artículos desde un `.xlsx` (decisiones de Jesús,
 2026-12-01). El **`code`** decide: si existe, la fila actualiza; si no, crea. Reglas:
 
+- **Cada mantenedor carga solo su tipo** (Jesús, 2026-12-03). Se entra desde el botón de
+  Productos, Servicios o Materiales (`?tipo=`), no desde la barra lateral. La plantilla y la
+  exportación traen solo ese tipo; un código existente de otro tipo o un Tipo distinto es error,
+  y un Tipo vacío toma el del mantenedor. El RPC lo impone también con `p_type`.
 - **Todo o nada.** Una sola fila con error impide aplicar el archivo. Se aplica en una
   transacción con el RPC `bulk_upsert_products` (`SECURITY INVOKER`, `search_path` fijo, guarda
   `is_admin()`); la ruta revalida contra el catálogo vigente antes de llamarlo.

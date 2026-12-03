@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/guards";
 import {
   MAX_IMPORT_FILE_BYTES,
+  PRODUCT_TYPE_MAINTAINER,
+  isProductType,
   planProductImport,
   type CatalogSnapshot,
   type CategorySnapshot,
@@ -130,6 +132,9 @@ async function loadCatalogSnapshot(
   };
 }
 
+const INVALID_TYPE_ERROR =
+  'Falta el tipo del mantenedor o no es válido: debe ser "Producto", "Servicio" o "Material".';
+
 export async function GET(request: Request) {
   const auth = await requireAdmin();
   if (auth instanceof NextResponse) return auth;
@@ -137,20 +142,27 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const kind = searchParams.get("kind") === "export" ? "export" : "template";
+    const scopeType = searchParams.get("tipo");
+    if (!isProductType(scopeType)) {
+      return NextResponse.json({ error: INVALID_TYPE_ERROR }, { status: 400 });
+    }
 
     const supabase = createClient();
     const catalog = await loadCatalogSnapshot(supabase, false);
 
     const buffer = await buildCatalogExcelBuffer({
+      scopeType,
       categories: catalog.categories,
       units: catalog.units,
-      products: kind === "export" ? catalog.products : [],
+      products:
+        kind === "export" ? catalog.products.filter((p) => p.type === scopeType) : [],
     });
 
+    const slug = PRODUCT_TYPE_MAINTAINER[scopeType].toLowerCase();
     const filename =
       kind === "export"
-        ? `catalogo-cotigrafix-${new Date().toISOString().slice(0, 10)}.xlsx`
-        : "plantilla-productos-cotigrafix.xlsx";
+        ? `${slug}-cotigrafix-${new Date().toISOString().slice(0, 10)}.xlsx`
+        : `plantilla-${slug}-cotigrafix.xlsx`;
 
     return new NextResponse(Buffer.from(buffer), {
       status: 200,
@@ -181,6 +193,11 @@ export async function POST(request: Request) {
         { error: 'Modo inválido. Debe ser "preview" o "apply".' },
         { status: 400 }
       );
+    }
+
+    const scopeType = formData.get("tipo");
+    if (!isProductType(scopeType)) {
+      return NextResponse.json({ error: INVALID_TYPE_ERROR }, { status: 400 });
     }
 
     const file = formData.get("file");
@@ -222,7 +239,7 @@ export async function POST(request: Request) {
 
     const supabase = createClient();
     const catalog = await loadCatalogSnapshot(supabase, true);
-    const plan = planProductImport(rawRows, catalog);
+    const plan = planProductImport(rawRows, catalog, scopeType);
 
     const previewRows = plan.rows.map(({ payload: _payload, ...rest }) => rest);
 
@@ -265,7 +282,7 @@ export async function POST(request: Request) {
 
     const { data: rpcResult, error: rpcError } = await supabase.rpc(
       "bulk_upsert_products",
-      { p_rows: plan.payloadRows as unknown as Json }
+      { p_rows: plan.payloadRows as unknown as Json, p_type: scopeType }
     );
 
     if (rpcError) {

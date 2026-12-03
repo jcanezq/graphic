@@ -253,9 +253,25 @@ function formatNumberForDiff(val: number | null | undefined): string {
  * Evalúa todas las filas contra el catálogo vigente y genera el plan completo
  * de previsualización/aplicación sin mutar nada.
  */
+/** Nombre del mantenedor de cada tipo, para los mensajes que mandan a cargar desde otro lado. */
+export const PRODUCT_TYPE_MAINTAINER: Record<ProductType, string> = {
+  Producto: "Productos",
+  Servicio: "Servicios",
+  Material: "Materiales",
+};
+
+export function isProductType(value: unknown): value is ProductType {
+  return typeof value === "string" && (PRODUCT_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * `scopeType` es el tipo del mantenedor desde el que se carga (decisión de Jesús, 2026-12-03):
+ * cada mantenedor solo crea y actualiza artículos de su propio tipo.
+ */
 export function planProductImport(
   rawRows: RawImportRow[],
-  catalog: CatalogSnapshot
+  catalog: CatalogSnapshot,
+  scopeType: ProductType
 ): ProductImportPlan {
   const nonBlankRows = rawRows.filter((r) => !isBlankImportRow(r));
 
@@ -325,6 +341,20 @@ export function planProductImport(
     const parsedActive = parseImportBoolean(raw.is_active);
 
     if (parsedType.kind === "error") errors.push(parsedType.message);
+
+    // Alcance del mantenedor: solo artículos del mismo tipo
+    const scopeLabel = PRODUCT_TYPE_MAINTAINER[scopeType];
+    const outOfScopeExisting = existing && existing.deleted_at === null && existing.type !== scopeType;
+    if (outOfScopeExisting) {
+      errors.push(
+        `El código ${code} es un ${existing.type}: cárgalo desde ${PRODUCT_TYPE_MAINTAINER[existing.type]}`
+      );
+    } else if (!existing && parsedType.kind === "value" && parsedType.value !== scopeType) {
+      // (en un artículo existente del mismo tipo, un Tipo distinto ya es «cambio de tipo»)
+      errors.push(
+        `Tipo "${parsedType.value}" no permitido aquí: en ${scopeLabel} solo se cargan artículos de tipo ${scopeType}`
+      );
+    }
     if (parsedCost.kind === "error") errors.push(parsedCost.message);
     if (parsedMargin.kind === "error") errors.push(parsedMargin.message);
     if (parsedActive.kind === "error") errors.push(parsedActive.message);
@@ -339,7 +369,7 @@ export function planProductImport(
 
     if (existing && existing.deleted_at === null) {
       // ── ACTUALIZACIÓN ─────────────────────────────────────────
-      if (parsedType.kind === "value" && parsedType.value !== existing.type) {
+      if (!outOfScopeExisting && parsedType.kind === "value" && parsedType.value !== existing.type) {
         errors.push(
           `No se puede cambiar el tipo de ${code} (actual: ${existing.type}, archivo: ${parsedType.value})`
         );
@@ -546,10 +576,8 @@ export function planProductImport(
         errors.push("El nombre es obligatorio para crear un artículo");
       }
 
-      if (parsedType.kind === "empty") {
-        errors.push("El tipo es obligatorio (Producto, Servicio o Material)");
-      }
-      const effectiveType = parsedType.kind === "value" ? parsedType.value : undefined;
+      // Tipo vacío = el del mantenedor; uno distinto ya se marcó como fuera de alcance
+      const effectiveType: ProductType = parsedType.kind === "value" ? parsedType.value : scopeType;
 
       // Categoría (opcional)
       let categoryId: string | null = null;
@@ -603,7 +631,7 @@ export function planProductImport(
           rowNumber: raw.rowNumber,
           code: code || "(sin código)",
           name: rawName || "(sin nombre)",
-          type: effectiveType ?? asTrimmedString(raw.type),
+          type: effectiveType,
           action: "error",
           changes: [],
           errors,
@@ -621,7 +649,7 @@ export function planProductImport(
       const payload: UpsertProductPayload = {
         code,
         name: rawName,
-        type: effectiveType!,
+        type: effectiveType,
         category_id: categoryId,
         unit: unitCode,
         description: rawDescription || null,
@@ -634,7 +662,7 @@ export function planProductImport(
         rowNumber: raw.rowNumber,
         code,
         name: rawName,
-        type: effectiveType!,
+        type: effectiveType,
         action: "create",
         changes: [],
         errors: [],

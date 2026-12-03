@@ -9,8 +9,9 @@ A continuación se resumen las grandes etapas de desarrollo implementadas en Cot
 
 > [!TIP]
 > **Excel de ida y vuelta**
-> - Nueva opción **Carga masiva** en el panel (barra lateral y botón en los listados de productos, servicios y materiales).
-> - **Descargar plantilla** para dar de alta artículos nuevos, o **Exportar catálogo** para corregir precios, márgenes o nombres y volver a subir el mismo archivo.
+> - Nueva opción **Carga masiva** en el panel, con un botón en los listados de productos, servicios y materiales (no va en la barra lateral, por decisión de Jesús, 2026-12-03).
+> - **Cada mantenedor carga solo su tipo**: desde Materiales solo se crean y actualizan materiales, y lo mismo con Productos y Servicios. Una fila de otro tipo se marca como error.
+> - **Descargar plantilla** para dar de alta artículos nuevos, o **Exportar** los del mantenedor para corregir precios, márgenes o nombres y volver a subir el mismo archivo.
 > - Listas desplegables en Tipo, Categoría, Unidad y Activo, con solo las categorías y unidades activas.
 
 > [!IMPORTANT]

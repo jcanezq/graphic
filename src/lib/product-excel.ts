@@ -7,16 +7,18 @@ import ExcelJS from "exceljs";
 import {
   MAX_IMPORT_ROWS,
   PRODUCT_IMPORT_HEADERS,
-  PRODUCT_TYPES,
   isBlankImportRow,
   normalizeLookupText,
   type CategorySnapshot,
   type ExistingProductSnapshot,
+  type ProductType,
   type RawImportRow,
   type UnitSnapshot,
 } from "./product-import";
 
 export interface BuildCatalogExcelOptions {
+  /** Tipo del mantenedor: la lista de Tipo solo lo ofrece a él y solo se exportan filas suyas. */
+  scopeType: ProductType;
   categories: CategorySnapshot[];
   units: UnitSnapshot[];
   products?: ExistingProductSnapshot[];
@@ -52,10 +54,12 @@ function unwrapExcelCellValue(value: ExcelJS.CellValue): unknown {
  * Incluye hoja oculta `Listas` y validaciones de datos desplegables en Tipo, Categoría, Unidad y Activo.
  */
 export async function buildCatalogExcelBuffer({
+  scopeType,
   categories,
   units,
   products = [],
 }: BuildCatalogExcelOptions): Promise<Uint8Array> {
+  const scopeTypes: readonly ProductType[] = [scopeType];
   const wb = new ExcelJS.Workbook();
   wb.creator = "CotiGrafix";
   wb.created = new Date();
@@ -86,7 +90,7 @@ export async function buildCatalogExcelBuffer({
   }
 
   // Filas de productos (solo en modo exportación)
-  const activeProducts = products.filter((p) => p.deleted_at === null);
+  const activeProducts = products.filter((p) => p.deleted_at === null && p.type === scopeType);
   for (const p of activeProducts) {
     ws.addRow([
       p.code,
@@ -129,7 +133,7 @@ export async function buildCatalogExcelBuffer({
 
   const activeFlags = ["Sí", "No"];
   const maxListLen = Math.max(
-    PRODUCT_TYPES.length,
+    scopeTypes.length,
     activeCategories.length,
     activeUnits.length,
     activeFlags.length
@@ -137,7 +141,7 @@ export async function buildCatalogExcelBuffer({
 
   for (let i = 0; i < maxListLen; i++) {
     listsWs.addRow([
-      PRODUCT_TYPES[i] ?? "",
+      scopeTypes[i] ?? "",
       activeCategories[i] ?? "",
       activeUnits[i] ?? "",
       activeFlags[i] ?? "",
@@ -146,7 +150,7 @@ export async function buildCatalogExcelBuffer({
 
   // Validaciones desplegables en las filas de datos (al menos hasta la fila 500 o +200 extra)
   const validationEndRow = Math.max(501, activeProducts.length + 201);
-  const typeRange = `=Listas!$A$2:$A$${PRODUCT_TYPES.length + 1}`;
+  const typeRange = `=Listas!$A$2:$A$${scopeTypes.length + 1}`;
   const flagRange = `=Listas!$D$2:$D$3`;
 
   for (let rowIdx = 2; rowIdx <= validationEndRow; rowIdx++) {
@@ -156,7 +160,7 @@ export async function buildCatalogExcelBuffer({
       formulae: [typeRange],
       showErrorMessage: true,
       errorTitle: "Tipo inválido",
-      error: "Selecciona Producto, Servicio o Material de la lista.",
+      error: `En este mantenedor solo se cargan artículos de tipo ${scopeType}.`,
     };
 
     if (activeCategories.length > 0) {

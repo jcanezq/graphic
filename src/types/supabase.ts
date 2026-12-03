@@ -638,7 +638,10 @@ export type Database = {
       }
     }
     Functions: {
-      bulk_upsert_products: { Args: { p_rows: Json }; Returns: Json }
+      bulk_upsert_products: {
+        Args: { p_rows: Json; p_type: string }
+        Returns: Json
+      }
       dashboard_metrics: { Args: never; Returns: Json }
       generate_quotation_number: { Args: never; Returns: string }
       is_admin: { Args: never; Returns: boolean }

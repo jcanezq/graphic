@@ -3,7 +3,12 @@
 import { useMemo, useRef, useState } from "react";
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
-import type { PlannedImportRow, ProductImportPlan } from "@/lib/product-import";
+import {
+  PRODUCT_TYPE_MAINTAINER,
+  type PlannedImportRow,
+  type ProductImportPlan,
+  type ProductType,
+} from "@/lib/product-import";
 
 const ENDPOINT = "/api/admin/products/import";
 
@@ -26,8 +31,10 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
-export default function BulkImportPanel() {
+export default function BulkImportPanel({ scopeType }: { scopeType: ProductType }) {
   const { showToast } = useToast();
+  const label = PRODUCT_TYPE_MAINTAINER[scopeType];
+  const downloadQuery = `tipo=${encodeURIComponent(scopeType)}`;
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -50,6 +57,7 @@ export default function BulkImportPanel() {
   async function send(mode: "preview" | "apply", target: File) {
     const fd = new FormData();
     fd.append("mode", mode);
+    fd.append("tipo", scopeType);
     fd.append("file", target);
     const res = await fetch(ENDPOINT, { method: "POST", body: fd });
     return { res, body: await readJson(res) };
@@ -84,7 +92,7 @@ export default function BulkImportPanel() {
   async function handleApply() {
     if (!file || !summary?.canApply) return;
     const confirmed = window.confirm(
-      `Se crearán ${summary.toCreate} artículo(s) y se actualizarán ${summary.toUpdate}.\n` +
+      `${label}: se crearán ${summary.toCreate} y se actualizarán ${summary.toUpdate}.\n` +
         `La receta, las imágenes y los artículos que no están en el archivo no se tocan.\n\n` +
         `¿Aplicar la carga?`
     );
@@ -135,19 +143,20 @@ export default function BulkImportPanel() {
       <div className="card bulk-import-step">
         <h3 className="card-title">1. Descarga el formato</h3>
         <p className="bulk-import-help">
-          Usa la <strong>plantilla</strong> para dar de alta artículos nuevos, o{" "}
-          <strong>exporta el catálogo</strong> para corregir precios, márgenes o nombres y volver a
-          subirlo. El <strong>Código</strong> decide: si ya existe, la fila actualiza; si no, crea.
-          Una celda vacía no cambia nada.
+          Aquí solo se cargan <strong>{label.toLowerCase()}</strong>. Usa la{" "}
+          <strong>plantilla</strong> para dar de alta nuevos, o <strong>exporta</strong> los
+          existentes para corregir precios, márgenes o nombres y volver a subirlos. El{" "}
+          <strong>Código</strong> decide: si ya existe, la fila actualiza; si no, crea. Una celda
+          vacía no cambia nada, y un Tipo vacío se toma como {scopeType}.
         </p>
         <div className="page-header-actions">
-          <a className="btn btn-secondary" href={`${ENDPOINT}?kind=template`}>
+          <a className="btn btn-secondary" href={`${ENDPOINT}?kind=template&${downloadQuery}`}>
             <Download size={18} />
             Descargar plantilla
           </a>
-          <a className="btn btn-secondary" href={`${ENDPOINT}?kind=export`}>
+          <a className="btn btn-secondary" href={`${ENDPOINT}?kind=export&${downloadQuery}`}>
             <FileSpreadsheet size={18} />
-            Exportar catálogo
+            Exportar {label.toLowerCase()}
           </a>
         </div>
       </div>
