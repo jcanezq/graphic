@@ -13,7 +13,8 @@ import {
   Trash2,
   Copy,
   Package,
-  ShieldAlert
+  ShieldAlert,
+  FileSpreadsheet
 } from "lucide-react";
 import Link from "next/link";
 import type { Product, Category } from "@/types";
@@ -239,6 +240,10 @@ export default function CatalogListPage({ type, queryKey, basePath, labels }: Ca
           <p className="subtitle">{totalItems} {labels.plural.toLowerCase()} registrados</p>
         </div>
         <div className="page-header-actions">
+          <Link href={`/dashboard/carga-masiva?tipo=${type}`} className="btn btn-secondary">
+            <FileSpreadsheet size={18} />
+            Carga masiva
+          </Link>
           <Link href={`${basePath}/nuevo`} className="btn btn-primary">
             <Plus size={18} />
             {labels.nuevo}

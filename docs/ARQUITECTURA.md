@@ -44,9 +44,11 @@ src/
 │   ├── dashboard/            # Zona protegida
 │   │   ├── clientes/         # Mantenedor de clientes (RUC y DNI)
 │   │   ├── configuracion/    # Perfil y datos de la empresa
+│   │   ├── carga-masiva/     # Alta y actualización de catálogo desde Excel (§7.20)
 │   │   ├── cotizaciones/     # Listado, Kanban y [id]/ — nueva/ SÓLO redirige (§5.2)
 │   │   ├── materiales/  ·  productos/  ·  servicios/   # Tres vistas sobre la MISMA tabla
 │   ├── api/
+│   │   ├── admin/products/import/  # Carga masiva: GET plantilla/exportación, POST preview/apply (§7.20)
 │   │   ├── public/products/  # Catálogo público — SIN costos ni márgenes
 │   │   ├── public/settings/  # Datos públicos de la empresa (§6.5)
 │   │   ├── public/banners/   # Carrusel de la portada (§5.5)
@@ -706,6 +708,28 @@ Se garantiza en dos niveles:
    impidiendo que variaciones en la escritura del nombre (ej: "Juan Pérez" vs "JUAN PEREZ S.A.") generen
    registros duplicados con el mismo RUC.
 
+### 7.20 La carga masiva es todo o nada, por código, y no toca la receta
+`/dashboard/carga-masiva` crea y actualiza artículos desde un `.xlsx` (decisiones de Jesús,
+2026-12-01). El **`code`** decide: si existe, la fila actualiza; si no, crea. Reglas:
+
+- **Cada mantenedor carga solo su tipo** (Jesús, 2026-12-03). Se entra desde el botón de
+  Productos, Servicios o Materiales (`?tipo=`), no desde la barra lateral. La plantilla y la
+  exportación traen solo ese tipo; un código existente de otro tipo o un Tipo distinto es error,
+  y un Tipo vacío toma el del mantenedor. El RPC lo impone también con `p_type`.
+- **Todo o nada.** Una sola fila con error impide aplicar el archivo. Se aplica en una
+  transacción con el RPC `bulk_upsert_products` (`SECURITY INVOKER`, `search_path` fijo, guarda
+  `is_admin()`); la ruta revalida contra el catálogo vigente antes de llamarlo.
+- **Celda vacía al actualizar = no cambia.** Vaciar un campo se hace en el formulario.
+- **No resucita borrados:** un código con `deleted_at` es error. **No cambia el tipo**: un
+  Material puede estar en recetas ajenas.
+- **Categoría por nombre** (sin tildes ni mayúsculas); si dos coinciden es error, salvo que una
+  sea la que el artículo ya tiene. **Unidad por `code` exacto.** Inactivas: error al crear o
+  cambiar, se conservan si no cambian (§7.16).
+- **No toca** la receta, `image_url` ni los artículos que no vienen en el archivo.
+- La validación vive en `lib/product-import.ts` (función pura, con pruebas) **y** en el RPC (§7.10).
+- «Exportar catálogo» y volver a subir el mismo archivo debe dar **sin cambios** en todas las
+  filas: hay una prueba que lo comprueba.
+
 ---
 
 ## 8. Estado y pendientes conocidos
@@ -719,6 +743,7 @@ Se garantiza en dos niveles:
 | Receta en la cotización | cada subcomponente se copia y se puede apagar (§4.6); **101 pruebas** |
 | `company-assets` | **cerrado** a escritura de no administradores, comprobado por contraste (§6.7) |
 | Entrega | página propia con PDF, correo y WhatsApp (§5.4) |
+| Carga masiva | Excel de ida y vuelta, todo o nada (§7.20). RPC `bulk_upsert_products` (`20261201190000`) **sin aplicar en producción** hasta el visto bueno de Jesús |
 | Correo | **escrito y sin probar** — falta `RESEND_API_KEY` y `RESEND_FROM` con dominio verificado |
 | Reenvío de correo | **sin freno del lado del servidor**: recargar la página permite reenviar sin límite |
 | Teléfono de la empresa | cargado como `888888888` — **no es un número al que WhatsApp pueda escribir**; es dato, no código |
@@ -769,6 +794,7 @@ Se garantiza en dos niveles:
 | **Una política de RLS se suma: agregar una restrictiva no cierra nada** | §6.7 |
 | Sin galería, sin requisitos de arte, sin validación por contenido | decisión del dueño, 2026-09-16 |
 | **CSS en la hoja de estilos, nunca como texto en el JSX** | §7.9 |
+| **Carga masiva: todo o nada, por código, sin tocar la receta** | §7.20, Jesús 2026-12-01 |
 | CSS con tokens en vez de Tailwind | §1 |
 
 **Paleta vigente**: monocroma con un rojo de precio — `--accent: #191919`, `--bg-primary: #f5f5f5`,
